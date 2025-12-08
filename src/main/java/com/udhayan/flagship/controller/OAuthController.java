@@ -1,67 +1,77 @@
 package com.udhayan.flagship.controller;
 
+import com.udhayan.flagship.entity.Role; // Import Role
+import com.udhayan.flagship.entity.User;
+import com.udhayan.flagship.security.JwtService;
+import com.udhayan.flagship.service.UserService;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession; // Import Session
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
-import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.OAuth2User;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken; 
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.bind.annotation.RequestParam; // Import RequestParam
 
-import java.util.Map;
+import java.io.IOException;
 
 @Controller
 public class OAuthController {
 
-    private final OAuth2AuthorizedClientService clientService;
+    private final UserService userService;
+    private final JwtService jwtService;
 
-    public OAuthController(OAuth2AuthorizedClientService clientService) {
-        this.clientService = clientService;
+    @Value("${app.frontend.url}")
+    private String frontendUrl;
+
+    public OAuthController(UserService userService, JwtService jwtService) {
+        this.userService = userService;
+        this.jwtService = jwtService;
     }
 
+    // ==========================================
+    // 1. LOGIN TRIGGER (USER vs ADMIN)
+    // ==========================================
+    
+    // Normal User Login
     @GetMapping("/auth/login/google")
-    public String triggerGoogleLogin() {
+    public String triggerGoogleLogin(HttpSession session) {
+        session.setAttribute("login_role", "USER"); // Save intent
         return "redirect:/oauth2/authorization/google";
     }
 
+    // Admin Login (DEV MODE ONLY)
+    @GetMapping("/auth/login/google/admin")
+    public String triggerGoogleAdminLogin(HttpSession session) {
+        session.setAttribute("login_role", "ADMIN"); // Save intent
+        return "redirect:/oauth2/authorization/google";
+    }
+
+    // ==========================================
+    // 2. SUCCESS HANDLER
+    // ==========================================
     @GetMapping("/auth/google/success")
-    @ResponseBody
-    public Object success(Authentication authentication) {
+    public void googleLoginSuccess(Authentication authentication, HttpServletResponse response, HttpSession session) throws IOException {
+        
+        OAuth2AuthenticationToken token = (OAuth2AuthenticationToken) authentication;
+        OAuth2User oauth2User = token.getPrincipal();
 
-        // Step 1: validate auth
-        if (authentication == null) {
-            return Map.of("error", "authentication is NULL");
-        }
+        String email = oauth2User.getAttribute("email");
+        String name = oauth2User.getAttribute("name");
+        String picture = oauth2User.getAttribute("picture");
 
-        if (!(authentication instanceof OAuth2AuthenticationToken oauthToken)) {
-            return Map.of("error", "NOT an OAuth2AuthenticationToken");
-        }
+        // 1. Check intent from Session (Default to USER if missing)
+        String roleIntent = (String) session.getAttribute("login_role");
+        if (roleIntent == null) roleIntent = "USER";
 
-        OAuth2User user = oauthToken.getPrincipal();
-        if (user == null) {
-            return Map.of("error", "OAuth2User is NULL");
-        }
+        // 2. Create or Retrieve User
+        // We pass the "Intent" to the service so it can Force Update the role
+        User user = userService.processOAuthPostLogin(email, name, picture, roleIntent);
 
-        // Step 2: load authorized client
-        String clientRegistrationId = oauthToken.getAuthorizedClientRegistrationId();
+        // 3. Generate Token
+        String jwtToken = jwtService.generateToken(user.getEmail(), user.getRole());
 
-        OAuth2AuthorizedClient client =
-                clientService.loadAuthorizedClient(
-                        clientRegistrationId,
-                        oauthToken.getName()
-                );
-
-        if (client == null) {
-            return Map.of("error", "AuthorizedClient is NULL");
-        }
-
-        // Step 3: return user info
-        return Map.of(
-                "name", user.getAttribute("name"),
-                "email", user.getAttribute("email"),
-                "googleId", user.getName(),
-                "picture", user.getAttribute("picture")
-        );
+        response.sendRedirect(frontendUrl + "/oauth/callback?token=" + jwtToken);
     }
 }

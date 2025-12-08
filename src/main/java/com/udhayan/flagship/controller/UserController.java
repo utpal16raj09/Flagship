@@ -6,6 +6,7 @@ import com.udhayan.flagship.dto.UserResponseDTO;
 import com.udhayan.flagship.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.security.access.prepost.PreAuthorize; // [NEW] Import for security
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -71,7 +72,9 @@ public class UserController {
         );
     }
 
+    // [UPDATED] Secured Endpoint
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')") // [NEW] Only users with role 'ADMIN' can access this
     public ApiResponse<String> delete(@PathVariable Long id) {
         userService.deleteUser(id);
         return new ApiResponse<String>(

@@ -2,6 +2,7 @@ package com.udhayan.flagship.service;
 
 import com.udhayan.flagship.dto.UserRequestDTO;
 import com.udhayan.flagship.dto.UserResponseDTO;
+import com.udhayan.flagship.entity.User;
 import org.springframework.data.domain.Page;
 
 public interface UserService {
@@ -17,4 +18,9 @@ public interface UserService {
     UserResponseDTO updateUser(Long id, UserRequestDTO dto);
 
     void deleteUser(Long id);
+
+    // [UPDATED] Method for Google OAuth
+    // Now accepts 'picture' parameter to save the Google Avatar
+// Update this signature
+    User processOAuthPostLogin(String email, String name, String picture, String roleIntent);
 }

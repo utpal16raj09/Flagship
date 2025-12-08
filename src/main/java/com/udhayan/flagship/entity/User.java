@@ -2,7 +2,6 @@ package com.udhayan.flagship.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
-
 import java.time.LocalDateTime;
 
 @Entity
@@ -27,18 +26,21 @@ public class User {
     @Column(nullable = false)
     private String password;
 
+    private String picture;
+
+    // [NEW FIELDS]
+    @Enumerated(EnumType.STRING)
+    private Role role;
+
+    private String provider;    // e.g., "GOOGLE"
+    private String providerId;  // Google's unique ID for this user
+
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
     @PrePersist
     protected void onCreate() {
-        LocalDateTime now = LocalDateTime.now();
-        createdAt = now;
-        updatedAt = now;
-    }
-
-    @PreUpdate
-    protected void onUpdate() {
+        createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
     }
 }
