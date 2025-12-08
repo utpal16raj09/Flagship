@@ -6,7 +6,7 @@ import com.udhayan.flagship.dto.UserResponseDTO;
 import com.udhayan.flagship.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.security.access.prepost.PreAuthorize; // [NEW] Import for security
+import org.springframework.security.access.prepost.PreAuthorize; // [IMPORTANT] Import for security
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -18,7 +18,7 @@ public class UserController {
 
     @PostMapping
     public ApiResponse<UserResponseDTO> create(@RequestBody UserRequestDTO dto) {
-        return new ApiResponse<UserResponseDTO>(
+        return new ApiResponse<>(
                 true,
                 "User created successfully",
                 userService.createUser(dto)
@@ -27,7 +27,7 @@ public class UserController {
 
     @GetMapping("/{id}")
     public ApiResponse<UserResponseDTO> getById(@PathVariable Long id) {
-        return new ApiResponse<UserResponseDTO>(
+        return new ApiResponse<>(
                 true,
                 "User fetched",
                 userService.getUserById(id)
@@ -40,7 +40,7 @@ public class UserController {
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "id,asc") String sort
     ) {
-        return new ApiResponse<Page<UserResponseDTO>>(
+        return new ApiResponse<>(
                 true,
                 "Users fetched",
                 userService.getAllUsers(page, size, sort)
@@ -53,31 +53,33 @@ public class UserController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size
     ) {
-        return new ApiResponse<Page<UserResponseDTO>>(
+        return new ApiResponse<>(
                 true,
                 "Search results",
                 userService.searchUsers(query, page, size)
         );
     }
 
+    // [SECURED] Update User - Locked to ADMIN only
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')") 
     public ApiResponse<UserResponseDTO> update(
             @PathVariable Long id,
             @RequestBody UserRequestDTO dto
     ) {
-        return new ApiResponse<UserResponseDTO>(
+        return new ApiResponse<>(
                 true,
                 "User updated successfully",
                 userService.updateUser(id, dto)
         );
     }
 
-    // [UPDATED] Secured Endpoint
+    // [SECURED] Delete User - Locked to ADMIN only
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')") // [NEW] Only users with role 'ADMIN' can access this
+    @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<String> delete(@PathVariable Long id) {
         userService.deleteUser(id);
-        return new ApiResponse<String>(
+        return new ApiResponse<>(
                 true,
                 "User deleted",
                 null

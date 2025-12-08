@@ -2,7 +2,7 @@ package com.udhayan.flagship.service;
 
 import com.udhayan.flagship.dto.UserRequestDTO;
 import com.udhayan.flagship.dto.UserResponseDTO;
-import com.udhayan.flagship.entity.Role; // [NEW] Import Role
+import com.udhayan.flagship.entity.Role;
 import com.udhayan.flagship.entity.User;
 import com.udhayan.flagship.exception.ResourceNotFoundException;
 import com.udhayan.flagship.repository.UserRepository;
@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.*;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional; // [IMPORTANT] Required for delete to work
 
 import java.time.format.DateTimeFormatter;
 import java.util.Optional;
@@ -34,12 +35,11 @@ public class UserServiceImpl implements UserService {
             throw new IllegalArgumentException("Email already exists");
         }
 
-        // Standard registration defaults to USER role and LOCAL provider (implicit)
         User user = User.builder()
                 .name(dto.getName())
                 .email(dto.getEmail())
                 .password(passwordEncoder.encode(dto.getPassword()))
-                .role(Role.USER) // [NEW] Default role
+                .role(Role.USER)
                 .build();
 
         userRepository.save(user);
@@ -73,42 +73,49 @@ public class UserServiceImpl implements UserService {
     }
 
     // ==========================================
-    //  OAUTH2 LOGIC START
+    //  OAUTH2 LOGIC (Dual Login Support)
     // ==========================================
     @Override
     public User processOAuthPostLogin(String email, String name, String picture, String roleIntent) {
-        Optional<User> existUser = userRepository.findByEmail(email);
+
+        // [UPDATED] Use the RAW finder to check for existing users (even deleted ones)
+        Optional<User> existUser = userRepository.findByEmailRaw(email);
 
         // Convert String intent to Enum
         Role targetRole = roleIntent.equals("ADMIN") ? Role.ADMIN : Role.USER;
 
         if (existUser.isPresent()) {
             User user = existUser.get();
+
+            // [NEW] Resurrection Logic: If they were deleted, reactivate them!
+            if (!user.isActive()) {
+                user.setActive(true);
+            }
+
             user.setPicture(picture);
             if (user.getProvider() == null) {
                 user.setProvider("GOOGLE");
             }
 
-            // [CRITICAL] Update the role based on which button they clicked
+            // Update role based on login button
             user.setRole(targetRole);
 
             return userRepository.save(user);
         }
 
+        // New User Creation
         User newUser = User.builder()
                 .name(name)
                 .email(email)
                 .picture(picture)
                 .password(passwordEncoder.encode(UUID.randomUUID().toString()))
-                .role(targetRole) // Set Role based on button click
+                .role(targetRole)
                 .provider("GOOGLE")
+                .isActive(true) // Ensure new users are active
                 .build();
 
         return userRepository.save(newUser);
     }
-    // ==========================================
-    //  OAUTH2 LOGIC END
-    // ==========================================
 
     @Override
     public Page<UserResponseDTO> searchUsers(String query, int page, int size) {
@@ -123,15 +130,17 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        if (!user.getEmail().equals(dto.getEmail())) {
+        // [NEW] 1. Check if email is being changed, and if the new email is already taken
+        if (!dto.getEmail().equalsIgnoreCase(user.getEmail())) {
             if (userRepository.findByEmail(dto.getEmail()).isPresent()) {
-                throw new IllegalArgumentException("Email already exists");
+                throw new IllegalArgumentException("Email already in use by another account");
             }
         }
 
         user.setName(dto.getName());
         user.setEmail(dto.getEmail());
 
+        // [NEW] 2. Only hash/update password if user typed a new one
         if (dto.getPassword() != null && !dto.getPassword().isBlank()) {
             user.setPassword(passwordEncoder.encode(dto.getPassword()));
         }
@@ -141,6 +150,7 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional // [IMPORTANT] Ensures the delete/soft-delete is committed
     public void deleteUser(Long id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));

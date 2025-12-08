@@ -2,6 +2,9 @@ package com.udhayan.flagship.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.SQLDelete; // [NEW]
+import org.hibernate.annotations.Where;     // [NEW]
+
 import java.time.LocalDateTime;
 
 @Entity
@@ -11,6 +14,10 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+// [NEW] 1. Override the delete command
+@SQLDelete(sql = "UPDATE users SET is_active = false WHERE id = ?")
+// [NEW] 2. Filter out inactive users automatically
+@Where(clause = "is_active = true")
 public class User {
 
     @Id
@@ -28,12 +35,16 @@ public class User {
 
     private String picture;
 
-    // [NEW FIELDS]
     @Enumerated(EnumType.STRING)
     private Role role;
 
-    private String provider;    // e.g., "GOOGLE"
-    private String providerId;  // Google's unique ID for this user
+    private String provider;
+    private String providerId;
+
+    // [NEW] 3. The Soft Delete Flag
+    @Builder.Default
+    @Column(name = "is_active", nullable = false)
+    private boolean isActive = true;
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -41,6 +52,12 @@ public class User {
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
+        updatedAt = LocalDateTime.now();
+        if (!isActive) isActive = true; // Ensure default is true
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
         updatedAt = LocalDateTime.now();
     }
 }
