@@ -2,37 +2,32 @@ package com.udhayan.flagship.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
-import org.hibernate.annotations.SQLDelete; // [NEW]
-import org.hibernate.annotations.Where;     // [NEW]
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
 
 @Entity
 @Table(name = "users")
-@Getter
-@Setter
+@Data // Generates Getters, Setters, toString, etc.
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
-// [NEW] 1. Override the delete command
-@SQLDelete(sql = "UPDATE users SET is_active = false WHERE id = ?")
-// [NEW] 2. Filter out inactive users automatically
-@Where(clause = "is_active = true")
-public class User {
+public class User implements UserDetails { // [CRITICAL] Must implement UserDetails
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
     private String name;
 
     @Column(nullable = false, unique = true)
     private String email;
 
-    @Column(nullable = false)
     private String password;
-
     private String picture;
 
     @Enumerated(EnumType.STRING)
@@ -41,23 +36,62 @@ public class User {
     private String provider;
     private String providerId;
 
-    // [NEW] 3. The Soft Delete Flag
     @Builder.Default
     @Column(name = "is_active", nullable = false)
     private boolean isActive = true;
 
     private LocalDateTime createdAt;
-    private LocalDateTime updatedAt;
+    private LocalDateTime updatedAt; // [CRITICAL] Mapper needs this
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
-        updatedAt = LocalDateTime.now();
-        if (!isActive) isActive = true; // Ensure default is true
+        this.createdAt = LocalDateTime.now();
+        this.updatedAt = LocalDateTime.now();
     }
 
     @PreUpdate
     protected void onUpdate() {
-        updatedAt = LocalDateTime.now();
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    // ================================================================
+    // SECURITY METHODS (Required by Spring Security)
+    // ================================================================
+
+    @Override
+    public Collection<? extends GrantedAuthority> getAuthorities() {
+        // Handle null role gracefully (default to USER)
+        if (role == null) return List.of(new SimpleGrantedAuthority("USER"));
+        return List.of(new SimpleGrantedAuthority(role.name()));
+    }
+
+    @Override
+    public String getUsername() {
+        return email;
+    }
+
+    @Override
+    public String getPassword() {
+        return password;
+    }
+
+    @Override
+    public boolean isAccountNonExpired() {
+        return true;
+    }
+
+    @Override
+    public boolean isAccountNonLocked() {
+        return true;
+    }
+
+    @Override
+    public boolean isCredentialsNonExpired() {
+        return true;
+    }
+
+    @Override
+    public boolean isEnabled() {
+        return isActive;
     }
 }
